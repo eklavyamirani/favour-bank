@@ -7,6 +7,8 @@
 //   GET  /api/favours[?member=<id>]    -> Favour[] newest first (F5)
 //   POST /api/favours                  -> Favour  { helperId, description, points? } (F1, F2, F8)
 //   POST /api/favours/<id>/dispute     -> 204 (F6)
+//   DELETE /api/favours/<id>           -> 204                     presenter only
+//   DELETE /api/members/<id>           -> 204 (and their favours) presenter only
 //   GET  /api/leaderboard              -> { leaders, debtors? } (F3, F4)
 //   GET  /api/flags                    -> Flag[] (D3)
 //   PUT  /api/flags/<key>              -> Flag[] { enabled }      presenter only
@@ -155,6 +157,15 @@ export function createApp(identityPort: IdentityPort, ledger: LedgerPort, option
     if (method === 'POST' && dispute) {
       checkDispute(await ledger.getFavour(dispute[1]), member);
       await ledger.dispute(dispute[1]);
+      return send(res, 204);
+    }
+    // Deleting is for the presenter: it rewrites what everyone sees. A
+    // deleted member who opens the app again comes back with no history.
+    const doomed = /^\/api\/(favours|members)\/([^/]+)$/.exec(path);
+    if (method === 'DELETE' && doomed) {
+      if (!isPresenter(identity)) throw new HttpError(403, 'Only the presenter can delete.');
+      const gone = doomed[1] === 'favours' ? await ledger.deleteFavour(doomed[2]) : await ledger.deleteMember(doomed[2]);
+      if (!gone) throw new HttpError(404, 'Already gone.');
       return send(res, 204);
     }
     if (method === 'GET' && path === '/api/leaderboard') {

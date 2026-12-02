@@ -55,6 +55,21 @@ export class MemoryLedger implements LedgerPort {
     if (f) f.status = 'disputed';
   }
 
+  async deleteFavour(id: string): Promise<boolean> {
+    const before = this.favours.length;
+    this.favours = this.favours.filter((f) => f.id !== id);
+    return this.favours.length < before;
+  }
+
+  async deleteMember(id: string): Promise<boolean> {
+    const before = this.members.length;
+    this.members = this.members.filter((m) => m.id !== id);
+    if (this.members.length === before) return false;
+    // As the Postgres foreign keys do (on delete cascade).
+    this.favours = this.favours.filter((f) => f.helperId !== id && f.beneficiaryId !== id);
+    return true;
+  }
+
   async flags(): Promise<Map<string, boolean>> {
     return new Map(this.flagState);
   }

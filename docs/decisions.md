@@ -2,6 +2,18 @@
 
 Newest first. Platform-side decisions are in app-platform record 0186.
 
+## 2026-12-02: deleting favours and members
+
+The owner asked for a way to delete (after the platform's E2E run left test
+members and a favour in the live ledger).
+
+| Decision | Chosen | Rejected, and why |
+| --- | --- | --- |
+| Who can delete | The presenter only (`platform-admins`) | The member who logged a favour: a quiet way to undo a dispute, and colleagues could rewrite the ledger |
+| How | A hard delete (`DELETE /api/favours/<id>`, `DELETE /api/members/<id>`), confirmed in the page | A `deleted` status: test data and mistakes should simply be gone, and the PRD keeps no audit trail |
+| Removing a member | Also deletes every favour they gave or received (the foreign keys already cascade) | Refusing while they have favours: the presenter would delete them one by one first |
+| A removed member who signs in again | Comes back as a new member with no history | Blocking them: the platform sign-in decides who may use the app, not the ledger |
+
 ## 2026-12-02: v1 choices made while building the PRD
 
 Made by Claude Code when building the first version; the owner asked for the

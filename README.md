@@ -24,6 +24,10 @@ Live: <https://favour-bank.app.ekkylab.uk> (behind the platform sign-in)
   feature flags at runtime. On a demo instance (`DEMO_MODE=true`) they can
   also reset everything to the demo data: 8 made-up colleagues and 40
   favours, the same every time.
+- The presenter can also **delete** any favour, or remove a member along
+  with every favour they gave or received ("Delete favours or members" in
+  the presenter card). It can't be undone. A removed member who opens the
+  app again comes back with an empty history.
 
 ## Architecture
 
