@@ -1,0 +1,44 @@
+# Type check and tests, against the in-memory ledger and a real Postgres
+# with the platform's split roles (owner migrates, runtime role serves).
+name: Test
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: favour_bank
+          POSTGRES_PASSWORD: ownerpw
+          POSTGRES_DB: favour_bank
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U favour_bank" --health-interval 2s --health-timeout 5s --health-retries 20
+    env:
+      PGPASSWORD: ownerpw
+      TEST_OWNER_URL: postgres://favour_bank:ownerpw@localhost:5432/favour_bank
+      TEST_DATABASE_URL: postgres://favour_bank_rt:rtpw@localhost:5432/favour_bank
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run check
+      - name: Runtime role like the platform's (NOINHERIT, no CREATE)
+        run: |
+          psql -h localhost -U favour_bank -d favour_bank -v ON_ERROR_STOP=1 -c \
+            "create role favour_bank_rt login noinherit nobypassrls password 'rtpw'; revoke create on schema public from public;"
+      - run: npm test

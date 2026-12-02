@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Favour Bank</title>
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="style.css">
+  <script type="module" src="app.js"></script>
+</head>
+<body>
+  <header class="top">
+    <div class="brand">
+      <img src="favicon.svg" alt="" width="28" height="28">
+      <h1>Favour Bank</h1>
+    </div>
+    <div class="me" id="me" hidden>
+      <span id="me-name"></span>
+      <span class="balance" id="me-balance" title="Points earned minus points received"></span>
+    </div>
+  </header>
+
+  <p class="tagline">Play money for real favours. No cash, just bragging rights.</p>
+
+  <div class="error" id="error" role="alert" hidden></div>
+
+  <main class="grid">
+    <section class="card" aria-labelledby="log-title">
+      <h2 id="log-title">Log a favour someone did for you</h2>
+      <form id="log-form" autocomplete="off">
+        <label>Who helped you?
+          <select id="helper" name="helperId" required>
+            <option value="">Choose a colleague</option>
+          </select>
+        </label>
+        <label>What did they do?
+          <input id="description" name="description" maxlength="140" required placeholder="Covered my on-call shift">
+        </label>
+        <label>Points
+          <span class="points">
+            <input id="points" name="points" type="range" min="1" max="10" value="1">
+            <output id="points-out" for="points">1</output>
+          </span>
+        </label>
+        <button type="submit" id="log-submit">Log favour</button>
+        <p class="hint" id="helper-hint" hidden>Only colleagues who have opened Favour Bank once show up here.</p>
+      </form>
+    </section>
+
+    <section class="card" aria-labelledby="board-title">
+      <div class="card-head">
+        <h2 id="board-title">Leaderboard</h2>
+        <div class="tabs" role="tablist" id="board-tabs" hidden>
+          <button role="tab" aria-selected="true" data-view="leaders">Top helpers</button>
+          <button role="tab" aria-selected="false" data-view="debtors">Biggest debtors</button>
+        </div>
+      </div>
+      <ol class="board" id="board"></ol>
+      <p class="empty" id="board-empty" hidden>No favours yet. Log the first one.</p>
+    </section>
+
+    <section class="card wide" aria-labelledby="history-title">
+      <h2 id="history-title">Your history</h2>
+      <ul class="history" id="history"></ul>
+      <p class="empty" id="history-empty" hidden>Nothing yet: favours you give or receive show up here.</p>
+    </section>
+
+    <section class="card wide presenter" id="presenter" aria-labelledby="presenter-title" hidden>
+      <h2 id="presenter-title">Presenter</h2>
+      <div id="flags"></div>
+      <div class="reset" id="reset-box" hidden>
+        <button type="button" id="reset" class="danger">Reset to demo data</button>
+        <span class="hint">Wipes everything and loads 8 made-up colleagues and 40 favours.</span>
+      </div>
+    </section>
+  </main>
+</body>
+</html>
