@@ -91,3 +91,8 @@ button.danger { background: var(--bad); color: #fff; }
 .flag { display: flex; align-items: center; gap: 10px; padding: 6px 0; color: var(--ink); font-size: 1rem; grid-template-columns: none; }
 .flag input { width: 18px; height: 18px; accent-color: var(--accent); }
 .reset { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-top: 12px; }
+.manage { margin-top: 12px; border-top: 1px solid var(--line); padding-top: 12px; }
+.manage summary { cursor: pointer; font-weight: 600; }
+.manage h3 { font-size: 0.95rem; margin: 16px 0 4px; }
+button.link.danger { background: none; color: var(--bad); }
+#all-favours { max-height: 420px; overflow-y: auto; padding-right: 6px; }

@@ -68,6 +68,15 @@
     <section class="card wide presenter" id="presenter" aria-labelledby="presenter-title" hidden>
       <h2 id="presenter-title">Presenter</h2>
       <div id="flags"></div>
+      <details class="manage" id="manage">
+        <summary>Delete favours or members</summary>
+        <p class="hint">Deleting can't be undone. Removing a member also deletes every favour they gave or received; if they open Favour Bank again, they come back with an empty history.</p>
+        <h3>Favours <span class="hint">(newest 100)</span></h3>
+        <ul class="history" id="all-favours"></ul>
+        <p class="empty" id="all-favours-empty" hidden>No favours.</p>
+        <h3>Members</h3>
+        <ul class="history" id="all-members"></ul>
+      </details>
       <div class="reset" id="reset-box" hidden>
         <button type="button" id="reset" class="danger">Reset to demo data</button>
         <span class="hint">Wipes everything and loads 8 made-up colleagues and 40 favours.</span>

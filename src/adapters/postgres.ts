@@ -1,7 +1,7 @@
 // The ledger in Postgres: the platform's CNPG database for this app. The
 // server connects as the runtime role, which may only read and write the
-// tables migrate.ts grants. Balances are never stored (F3): the ledger is
-// append-only apart from a favour's status.
+// tables migrate.ts grants. Balances are never stored (F3): favours are only
+// added, disputed, or deleted by the presenter.
 import pg from 'pg';
 import type { Favour, FavourQuery, Member, NewFavour } from '../core/types.ts';
 import type { LedgerPort, SeedFavour, SeedMember } from '../ports.ts';
@@ -85,6 +85,19 @@ export class PgLedger implements LedgerPort {
 
   async dispute(id: string): Promise<void> {
     await this.pool.query("update favours set status = 'disputed' where id = $1", [id]);
+  }
+
+  async deleteFavour(id: string): Promise<boolean> {
+    if (!UUID.test(id)) return false;
+    const { rowCount } = await this.pool.query('delete from favours where id = $1', [id]);
+    return (rowCount ?? 0) > 0;
+  }
+
+  async deleteMember(id: string): Promise<boolean> {
+    if (!UUID.test(id)) return false;
+    // Their favours go with them: the foreign keys cascade (001-ledger.sql).
+    const { rowCount } = await this.pool.query('delete from members where id = $1', [id]);
+    return (rowCount ?? 0) > 0;
   }
 
   async flags(): Promise<Map<string, boolean>> {

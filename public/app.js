@@ -140,17 +140,76 @@ async function renderPresenter() {
   $('reset-box').hidden = !state.demoMode;
 }
 
+function deleteButton(label, onClick) {
+  const button = el('button', { type: 'button', className: 'link danger', textContent: label });
+  button.addEventListener('click', onClick);
+  return el('div', { className: 'side' }, button);
+}
+
+// Presenter only: every favour and member, each with a delete button.
+function renderManage(favours) {
+  $('all-favours').replaceChildren(
+    ...favours.map((f) =>
+      el(
+        'li',
+        { className: f.status === 'disputed' ? 'disputed' : '' },
+        el('span', { className: 'what', textContent: f.description }),
+        deleteButton('Delete', () =>
+          remove(`/api/favours/${f.id}`, `Delete "${f.description}" (${nameOf(f.helperId)} helped ${nameOf(f.beneficiaryId)})? This can't be undone.`),
+        ),
+        el('span', {
+          className: 'meta',
+          textContent: `${nameOf(f.helperId)} helped ${nameOf(f.beneficiaryId)} · ${f.points} pts · ${when(f.createdAt)}${f.status === 'disputed' ? ' · disputed' : ''}`,
+        }),
+      ),
+    ),
+  );
+  $('all-favours-empty').hidden = favours.length > 0;
+  $('all-members').replaceChildren(
+    ...state.members.map((m) => {
+      const you = m.id === state.me.id;
+      return el(
+        'li',
+        {},
+        el('span', { className: 'what', textContent: you ? `${m.displayName} (you)` : m.displayName }),
+        deleteButton('Remove', () =>
+          remove(
+            `/api/members/${m.id}`,
+            `Remove ${m.displayName} and every favour they gave or received? This can't be undone.` +
+              (you ? ' You are added back, with no history, straight away.' : ''),
+            you,
+          ),
+        ),
+      );
+    }),
+  );
+}
+
+async function remove(path, question, self = false) {
+  if (!confirm(question)) return;
+  try {
+    await api(path, { method: 'DELETE' });
+    showError(null);
+    // Removing yourself: the next request adds you back under a new id.
+    await (self ? load() : refresh());
+  } catch (error) {
+    showError(error);
+  }
+}
+
 async function refresh() {
-  const [members, board, history] = await Promise.all([
+  const [members, board, history, all] = await Promise.all([
     api('/api/members'),
     api('/api/leaderboard'),
     api(`/api/favours?member=${encodeURIComponent(state.me.id)}`),
+    state.presenter ? api('/api/favours') : null,
   ]);
   state.members = members;
   state.board = board;
   renderHelpers();
   renderBoard();
   renderHistory(history);
+  if (all) renderManage(all);
 }
 
 async function dispute(favour) {

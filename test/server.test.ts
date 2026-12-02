@@ -146,6 +146,31 @@ function suite(label: string, makeLedger: () => Promise<LedgerPort>, skip: strin
       assert.deepEqual(board.debtors.map((r: { displayName: string }) => r.displayName), ['Ben']);
     });
 
+    it('lets only the presenter delete favours and members; a member takes their favours along', async () => {
+      const [shift] = (await call(PRESENTER, 'GET', '/api/favours')).body.filter(
+        (x: { description: string }) => x.description === 'Covered my shift',
+      );
+      assert.equal((await call(ANA, 'DELETE', `/api/favours/${shift.id}`)).status, 403);
+      assert.equal((await call(BEN, 'DELETE', `/api/favours/${shift.id}`)).status, 403);
+      assert.equal((await call(PRESENTER, 'DELETE', `/api/favours/${shift.id}`, undefined, 'https://evil.test')).status, 403);
+      assert.equal((await call(PRESENTER, 'DELETE', `/api/favours/${shift.id}`)).status, 204);
+      assert.equal((await call(PRESENTER, 'DELETE', `/api/favours/${shift.id}`)).status, 404);
+      assert.equal((await call(PRESENTER, 'DELETE', '/api/favours/not-a-uuid')).status, 404);
+      assert.equal((await call(PRESENTER, 'GET', '/api/favours')).body.length, 1);
+
+      const ben = (await call(BEN, 'GET', '/api/me')).body.member;
+      assert.equal((await call(ANA, 'DELETE', `/api/members/${ben.id}`)).status, 403);
+      assert.equal((await call(PRESENTER, 'DELETE', `/api/members/${ben.id}`)).status, 204);
+      assert.equal((await call(PRESENTER, 'DELETE', `/api/members/${ben.id}`)).status, 404);
+      assert.equal((await call(PRESENTER, 'DELETE', '/api/members/not-a-uuid')).status, 404);
+      assert.deepEqual((await call(PRESENTER, 'GET', '/api/members')).body.map((x: { displayName: string }) => x.displayName), ['Ana', 'Pat']);
+      assert.equal((await call(PRESENTER, 'GET', '/api/favours')).body.length, 0);
+      // Ben opens the app again: back, under a new id, with no history.
+      const again = (await call(BEN, 'GET', '/api/me')).body.member;
+      assert.notEqual(again.id, ben.id);
+      assert.equal((await call(BEN, 'GET', `/api/favours?member=${again.id}`)).body.length, 0);
+    });
+
     it(demoMode ? 'resets to the demo data, presenter only (D2)' : 'refuses reset outside demo mode (D2, D4)', async () => {
       assert.equal((await call(ANA, 'POST', '/api/demo/reset')).status, 403);
       const reset = await call(PRESENTER, 'POST', '/api/demo/reset');

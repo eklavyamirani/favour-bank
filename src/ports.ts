@@ -19,6 +19,10 @@ export interface LedgerPort {
   /** Newest first. */
   listFavours(query: FavourQuery): Promise<Favour[]>;
   dispute(id: string): Promise<void>;
+  /** Presenter only: remove one favour. False when there was none. */
+  deleteFavour(id: string): Promise<boolean>;
+  /** Presenter only: remove a member and every favour they gave or received. */
+  deleteMember(id: string): Promise<boolean>;
   /** Stored flag state by key (D3). */
   flags(): Promise<Map<string, boolean>>;
   setFlag(key: string, enabled: boolean): Promise<void>;
