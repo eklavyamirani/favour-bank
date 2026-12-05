@@ -2,6 +2,17 @@
 
 Newest first. Platform-side decisions are in app-platform record 0186.
 
+## 2026-12-05: a public demo on GitHub Pages
+
+The owner asked for a Pages demo like design-canvas's.
+
+| Decision | Chosen | Rejected, and why |
+| --- | --- | --- |
+| How the API runs without a server | The routes move to `src/api.ts` (no Node imports); `app.ts` wraps it for HTTP, and `src/demo/browser.ts` replaces `window.fetch` for `/api/*` in the tab | A mock API in the page: it would drift from the real rules. A service worker: more moving parts (registration, first-load race) for the same result |
+| Storage | `MemoryLedger`, snapshot in `localStorage` after every write | PGlite (as design-canvas): Postgres in the browser is ~3.5 MB for a ledger of a few dozen rows, and the Postgres adapter is already tested in CI |
+| Identity | Pick any member in a banner; a seeded colleague by default; always the presenter | A fixed presenter with no favours: history and Dispute would be empty |
+| Build | `tsc` emits the modules `browser.ts` imports (`rewriteRelativeImportExtensions`) | A bundler: a new dependency for a handful of files |
+
 ## 2026-12-02: deleting favours and members
 
 The owner asked for a way to delete (after the platform's E2E run left test

@@ -1,0 +1,13 @@
+{
+  // The GitHub Pages demo (npm run build:pages): src/demo/browser.ts and
+  // what it imports, as plain JavaScript modules in dist/js/.
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "noEmit": false,
+    "outDir": "dist/js",
+    "rootDir": "src",
+    "rewriteRelativeImportExtensions": true
+  },
+  "include": [],
+  "files": ["src/demo/browser.ts"]
+}

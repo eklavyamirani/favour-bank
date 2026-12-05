@@ -96,3 +96,10 @@ button.danger { background: var(--bad); color: #fff; }
 .manage h3 { font-size: 0.95rem; margin: 16px 0 4px; }
 button.link.danger { background: none; color: var(--bad); }
 #all-favours { max-height: 420px; overflow-y: auto; padding-right: 6px; }
+/* The GitHub Pages demo only (src/demo/browser.ts). */
+.demo-banner {
+  display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+  margin: 0 0 16px; padding: 8px 12px; border-radius: 8px;
+  background: var(--chip); color: var(--muted); font-size: 0.9rem;
+}
+.demo-banner select { width: auto; padding: 4px 8px; }
