@@ -2,6 +2,20 @@
 
 Newest first. Platform-side decisions are in app-platform record 0186.
 
+## 2026-12-05: GitHub sign-in (github.com, EMU, GHE.com)
+
+The owner asked for OAuth/OIDC sign-in with GitHub and GitHub EMU.
+
+| Decision | Chosen | Rejected, and why |
+| --- | --- | --- |
+| Protocol | OAuth 2.0 code flow with PKCE, identity from `GET /user` | OIDC: GitHub has no OIDC provider for user sign-in (only for Actions workloads) |
+| Where | A second identity adapter, `IDENTITY=github`; the platform headers stay the default | Replacing the platform adapter: the platform sign-in already decides who gets in there |
+| Who gets in | Members of `GITHUB_ALLOWED_ORGS`, required | Anyone with a GitHub account: they'd join the ledger and be nameable as helpers |
+| Member key | Numeric user id (`github:<id>`; host-prefixed off github.com) | The login: it can be renamed |
+| Session | HMAC-signed cookie with id, name and groups; GitHub token discarded | A sessions table or stored token: a migration and a secret at rest for no gain |
+| Presenter | `PRESENTER_GROUP` as an org or `org/team-slug`, from `/user/teams` at sign-in | A new setting: the existing one fits |
+| GHE.com URLs | API `api.SUBDOMAIN.ghe.com` (documented); OAuth on `SUBDOMAIN.ghe.com` (assumed, undocumented) | |
+
 ## 2026-12-05: a public demo on GitHub Pages
 
 The owner asked for a Pages demo like design-canvas's.

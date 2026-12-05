@@ -8,8 +8,15 @@
 // (--migrate), ALLOWED_ORIGIN (the only Origin accepted on writes),
 // DEMO_MODE (true = reset allowed), PRESENTER_GROUP (platform-admins),
 // DEV_IDENTITY (true = a fake signed-in user; local development only).
+// IDENTITY=github signs people in with GitHub instead of trusting the
+// platform's headers: GITHUB_CLIENT_ID, GITHUB_CLIENT_SECRET, GITHUB_HOST
+// (github.com, or SUBDOMAIN.ghe.com for EMU with data residency),
+// GITHUB_ALLOWED_ORGS (comma-separated, required), SESSION_SECRET (32+
+// chars), ALLOWED_ORIGIN (required: the callback is <origin>/auth/callback).
+// PRESENTER_GROUP is then an org or "org/team-slug".
 import { createServer, type IncomingMessage } from 'node:http';
 import { fileURLToPath } from 'node:url';
+import { GitHubIdentity } from './adapters/github-identity.ts';
 import { MemoryLedger } from './adapters/memory.ts';
 import { PlatformIdentity } from './adapters/platform-identity.ts';
 import { PgLedger } from './adapters/postgres.ts';
@@ -52,8 +59,24 @@ async function main(): Promise<void> {
     return;
   }
 
-  const presenterGroup = process.env.PRESENTER_GROUP || 'platform-admins';
+  let presenterGroup = process.env.PRESENTER_GROUP || 'platform-admins';
   let identity: IdentityPort = new PlatformIdentity();
+  if (process.env.IDENTITY === 'github') {
+    identity = new GitHubIdentity({
+      clientId: requiredEnv('GITHUB_CLIENT_ID'),
+      clientSecret: requiredEnv('GITHUB_CLIENT_SECRET'),
+      host: process.env.GITHUB_HOST || 'github.com',
+      appOrigin: requiredEnv('ALLOWED_ORIGIN'),
+      sessionSecret: requiredEnv('SESSION_SECRET'),
+      allowedOrgs: requiredEnv('GITHUB_ALLOWED_ORGS').split(',').map((o) => o.trim()).filter(Boolean),
+      apiUrl: process.env.GITHUB_API_URL || undefined,
+    });
+    // GitHub org and team slugs are case-insensitive; the adapter lower-cases them.
+    presenterGroup = presenterGroup.toLowerCase();
+    console.log(`identity: GitHub sign-in via ${process.env.GITHUB_HOST || 'github.com'}`);
+  } else if (process.env.IDENTITY && process.env.IDENTITY !== 'platform') {
+    throw new Error(`IDENTITY must be platform or github, not ${process.env.IDENTITY}`);
+  }
   if (process.env.DEV_IDENTITY === 'true') {
     if (process.env.NODE_ENV === 'production') throw new Error('DEV_IDENTITY is for local development only');
     console.warn('DEV_IDENTITY: every request is a fake signed-in presenter');

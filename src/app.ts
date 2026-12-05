@@ -3,6 +3,9 @@
 // host. Routes: see api.ts, plus
 //
 //   GET  /health                       -> ok (no sign-in; for the probes)
+//   GET  /auth/login, /auth/callback   -> sign-in, when the identity adapter runs its own (GitHub)
+//   POST /auth/logout                  -> 204
+//   GET  /api/me also carries signOutUrl, and a 401 carries signIn, for such adapters
 //   GET  /<file>                       -> public/<file>
 import { readFile } from 'node:fs/promises';
 import type { IncomingMessage, ServerResponse } from 'node:http';
@@ -89,6 +92,7 @@ export function createApp(identityPort: IdentityPort, ledger: LedgerPort, option
     const method = req.method ?? 'GET';
 
     if (path === '/health') return send(res, 200, { ok: true });
+    if (path.startsWith('/auth/') && identityPort.handle && (await identityPort.handle(req, res, path))) return;
     if (!path.startsWith('/api/')) {
       if (method !== 'GET' && method !== 'HEAD') throw new HttpError(405, 'Method not allowed.');
       return staticFile(res, path);
@@ -101,7 +105,12 @@ export function createApp(identityPort: IdentityPort, ledger: LedgerPort, option
     }
 
     const identity = await identityPort.currentUser(req);
+    // An adapter with its own sign-in tells the page where to send people.
+    if (!identity && identityPort.signInUrl) return send(res, 401, { error: 'Not signed in.', signIn: identityPort.signInUrl });
     const answer = await api({ method, url, identity, json: () => readJson(req) });
+    if (path === '/api/me' && answer.status === 200 && identityPort.signOutUrl) {
+      return send(res, 200, { ...(answer.body as object), signOutUrl: identityPort.signOutUrl });
+    }
     send(res, answer.status, answer.body);
   }
 

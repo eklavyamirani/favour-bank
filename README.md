@@ -46,7 +46,7 @@ runs on.
 public/            static frontend (plain JS, no build step)
 src/core/          domain types and rules (F1-F8, D3)
 src/ports.ts       IdentityPort, LedgerPort
-src/adapters/      platform-identity (sign-in headers), postgres, memory
+src/adapters/      platform-identity (sign-in headers), github-identity, postgres, memory
 src/api.ts         the JSON API, no transport (server and Pages demo)
 src/app.ts         Node HTTP: the API + static files
 src/demo/          the Pages demo: answers the app's fetch('/api/...') in the tab
@@ -59,6 +59,7 @@ Hosts:
 | Host | Identity | Data | Status |
 | --- | --- | --- | --- |
 | Personal app platform | `X-Auth-Request-*` headers from the platform sign-in | CNPG Postgres | live |
+| Anywhere else (`IDENTITY=github`) | The app's own GitHub sign-in (github.com, EMU, GHE.com) | Postgres or memory | built, not deployed |
 | Microsoft Fabric Apps | Fabric SSO | Fabric SQL / GraphQL | not started |
 | GitHub Pages (demo) | picked in the page; always presenter | memory, saved to `localStorage` | live |
 
@@ -78,6 +79,41 @@ setting when `NODE_ENV=production`, as in the image.
 Environment: `PORT` (8080), `DATABASE_URL` (unset = in memory),
 `ALLOWED_ORIGIN` (the only Origin accepted on writes), `DEMO_MODE`,
 `PRESENTER_GROUP` (`platform-admins`).
+
+## GitHub sign-in
+
+`IDENTITY=github` makes the app sign people in with GitHub itself, for
+running it without the platform sign-in in front. Don't set it behind the
+platform: there the headers are the identity.
+
+GitHub user sign-in is OAuth 2.0, not OIDC (no `id_token`), so the identity
+comes from `GET /user`. The flow uses PKCE (S256) and asks for `read:org`
+only, to check orgs and teams. The GitHub token is dropped after sign-in;
+the session is an HMAC-signed cookie (12 hours). Members are keyed on the
+numeric GitHub user id (`github:<id>`, or `github:<host>:<id>` off
+github.com), so renames don't split anyone's history.
+
+1. Register an OAuth app on the org (or enterprise) that owns it, with the
+   callback `<ALLOWED_ORIGIN>/auth/callback`.
+2. Set:
+
+| Env | |
+| --- | --- |
+| `IDENTITY` | `github` |
+| `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET` | from the OAuth app |
+| `GITHUB_HOST` | `github.com` (default; also EMU on github.com) or `SUBDOMAIN.ghe.com` (EMU with data residency) |
+| `GITHUB_ALLOWED_ORGS` | required, comma-separated: only members of these orgs get in |
+| `SESSION_SECRET` | 32+ random characters; changing it signs everyone out |
+| `ALLOWED_ORIGIN` | required: the app's public origin |
+| `PRESENTER_GROUP` | an org login or `org/team-slug`, e.g. `acme/favour-admins` |
+| `GITHUB_API_URL` | optional API override (GitHub Enterprise Server: `https://HOST/api/v3`) |
+
+EMU notes: managed users on github.com use the same endpoints as everyone
+else; `GITHUB_ALLOWED_ORGS` is what keeps it to your enterprise. On GHE.com
+the API is `https://api.SUBDOMAIN.ghe.com` (GitHub docs); the authorize and
+token URLs are assumed to be `https://SUBDOMAIN.ghe.com/login/oauth/...`,
+which GitHub's docs don't spell out. If the org restricts OAuth app access,
+an owner has to approve the app before its private memberships show up.
 
 ## Deploying
 
