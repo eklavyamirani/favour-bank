@@ -12,7 +12,8 @@
     "migrate": "node src/index.ts --migrate",
     "seed": "node src/index.ts --seed",
     "check": "tsc --noEmit",
-    "test": "node --test test/*.test.ts"
+    "test": "node --test test/*.test.ts",
+    "build:pages": "rm -rf dist && tsc -p tsconfig.pages.json && node scripts/build-pages.ts"
   },
   "dependencies": {
     "pg": "^8.23.1"

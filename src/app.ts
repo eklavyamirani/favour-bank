@@ -1,34 +1,14 @@
-// The HTTP layer: the JSON API and the static frontend. It talks only to the
-// ports and the domain core, so it is the same on every host.
+// The Node HTTP layer: the JSON API (api.ts) and the static frontend. It
+// talks only to the ports and the domain core, so it is the same on every
+// host. Routes: see api.ts, plus
 //
 //   GET  /health                       -> ok (no sign-in; for the probes)
-//   GET  /api/me                       -> { member, presenter, demoMode }
-//   GET  /api/members                  -> Member[]
-//   GET  /api/favours[?member=<id>]    -> Favour[] newest first (F5)
-//   POST /api/favours                  -> Favour  { helperId, description, points? } (F1, F2, F8)
-//   POST /api/favours/<id>/dispute     -> 204 (F6)
-//   DELETE /api/favours/<id>           -> 204                     presenter only
-//   DELETE /api/members/<id>           -> 204 (and their favours) presenter only
-//   GET  /api/leaderboard              -> { leaders, debtors? } (F3, F4)
-//   GET  /api/flags                    -> Flag[] (D3)
-//   PUT  /api/flags/<key>              -> Flag[] { enabled }      presenter only
-//   POST /api/demo/reset               -> 204                     presenter, demo mode only (D2)
+//   GET  /<file>                       -> public/<file>
 import { readFile } from 'node:fs/promises';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { extname, join, normalize } from 'node:path';
-import {
-  RuleError,
-  checkDispute,
-  debtors,
-  isKnownFlag,
-  leaderboard,
-  mergeFlags,
-  standings,
-  validateNewFavour,
-} from './core/rules.ts';
-import type { Identity, Member } from './core/types.ts';
+import { HttpError, createApi } from './api.ts';
 import type { IdentityPort, LedgerPort } from './ports.ts';
-import { seedData } from './seed.ts';
 
 export type AppOptions = {
   /** The only Origin accepted on writes, e.g. https://favour-bank.app.ekkylab.uk. Unset = any. */
@@ -54,14 +34,6 @@ const SECURITY_HEADERS = {
   'content-security-policy': "default-src 'self'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
 };
 const MAX_BODY = 8 * 1024;
-
-class HttpError extends Error {
-  readonly status: number;
-  constructor(status: number, message: string) {
-    super(message);
-    this.status = status;
-  }
-}
 
 function send(res: ServerResponse, status: number, body?: unknown): void {
   const headers: Record<string, string> = { ...SECURITY_HEADERS, 'cache-control': 'no-store' };
@@ -92,16 +64,7 @@ async function readJson(req: IncomingMessage): Promise<unknown> {
 export function createApp(identityPort: IdentityPort, ledger: LedgerPort, options: AppOptions) {
   const origin = options.allowedOrigin ? new URL(options.allowedOrigin).origin : null;
   const publicDir = normalize(options.publicDir);
-
-  async function signedIn(req: IncomingMessage): Promise<{ identity: Identity; member: Member }> {
-    const identity = await identityPort.currentUser(req);
-    if (!identity) throw new HttpError(401, 'Not signed in.');
-    // F7: members are created on first sign-in from the host identity.
-    const member = await ledger.upsertMember(identity.externalId, identity.displayName);
-    return { identity, member };
-  }
-
-  const isPresenter = (identity: Identity) => identity.groups.includes(options.presenterGroup);
+  const api = createApi(ledger, options);
 
   async function staticFile(res: ServerResponse, path: string): Promise<void> {
     const file = normalize(join(publicDir, path === '/' ? 'index.html' : decodeURIComponent(path)));
@@ -137,71 +100,16 @@ export function createApp(identityPort: IdentityPort, ledger: LedgerPort, option
       throw new HttpError(403, 'Cross-origin request refused.');
     }
 
-    const { identity, member } = await signedIn(req);
-
-    if (method === 'GET' && path === '/api/me') {
-      return send(res, 200, { member, presenter: isPresenter(identity), demoMode: options.demoMode });
-    }
-    if (method === 'GET' && path === '/api/members') {
-      return send(res, 200, await ledger.listMembers());
-    }
-    if (method === 'GET' && path === '/api/favours') {
-      const memberId = url.searchParams.get('member') ?? undefined;
-      return send(res, 200, await ledger.listFavours({ memberId, limit: 100 }));
-    }
-    if (method === 'POST' && path === '/api/favours') {
-      const favour = validateNewFavour(await readJson(req), member, await ledger.listMembers());
-      return send(res, 201, await ledger.logFavour(favour));
-    }
-    const dispute = /^\/api\/favours\/([^/]+)\/dispute$/.exec(path);
-    if (method === 'POST' && dispute) {
-      checkDispute(await ledger.getFavour(dispute[1]), member);
-      await ledger.dispute(dispute[1]);
-      return send(res, 204);
-    }
-    // Deleting is for the presenter: it rewrites what everyone sees. A
-    // deleted member who opens the app again comes back with no history.
-    const doomed = /^\/api\/(favours|members)\/([^/]+)$/.exec(path);
-    if (method === 'DELETE' && doomed) {
-      if (!isPresenter(identity)) throw new HttpError(403, 'Only the presenter can delete.');
-      const gone = doomed[1] === 'favours' ? await ledger.deleteFavour(doomed[2]) : await ledger.deleteMember(doomed[2]);
-      if (!gone) throw new HttpError(404, 'Already gone.');
-      return send(res, 204);
-    }
-    if (method === 'GET' && path === '/api/leaderboard') {
-      const [members, favours, flags] = await Promise.all([ledger.listMembers(), ledger.listFavours({}), ledger.flags()]);
-      const rows = standings(members, favours);
-      const body: Record<string, unknown> = { leaders: leaderboard(rows) };
-      if (flags.get('debtors_view')) body.debtors = debtors(rows);
-      return send(res, 200, body);
-    }
-    if (method === 'GET' && path === '/api/flags') {
-      return send(res, 200, mergeFlags(await ledger.flags()));
-    }
-    const flag = /^\/api\/flags\/([a-z0-9_]+)$/.exec(path);
-    if (method === 'PUT' && flag) {
-      if (!isPresenter(identity)) throw new HttpError(403, 'Only the presenter can change flags.');
-      if (!isKnownFlag(flag[1])) throw new HttpError(404, 'No such flag.');
-      const { enabled } = (await readJson(req)) as { enabled?: unknown };
-      if (typeof enabled !== 'boolean') throw new HttpError(400, 'Send { "enabled": true | false }.');
-      await ledger.setFlag(flag[1], enabled);
-      return send(res, 200, mergeFlags(await ledger.flags()));
-    }
-    if (method === 'POST' && path === '/api/demo/reset') {
-      if (!options.demoMode) throw new HttpError(403, 'Reset is off on this instance (not a demo instance).');
-      if (!isPresenter(identity)) throw new HttpError(403, 'Only the presenter can reset.');
-      const seed = seedData();
-      await ledger.replaceAll(seed.members, seed.favours);
-      return send(res, 204);
-    }
-    throw new HttpError(404, 'Not found.');
+    const identity = await identityPort.currentUser(req);
+    const answer = await api({ method, url, identity, json: () => readJson(req) });
+    send(res, answer.status, answer.body);
   }
 
   return async (req: IncomingMessage, res: ServerResponse): Promise<void> => {
     try {
       await route(req, res);
     } catch (error) {
-      if (error instanceof HttpError || error instanceof RuleError) {
+      if (error instanceof HttpError) {
         send(res, error.status, { error: error.message });
         return;
       }

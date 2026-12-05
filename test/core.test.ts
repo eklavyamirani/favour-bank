@@ -12,6 +12,7 @@ import {
 } from '../src/core/rules.ts';
 import type { Favour, Member } from '../src/core/types.ts';
 import { seedData } from '../src/seed.ts';
+import { MemoryLedger } from '../src/adapters/memory.ts';
 
 const m = (id: string, name = id): Member => ({ id, externalId: `x:${id}`, displayName: name, createdAt: '' });
 const ana = m('ana', 'Ana');
@@ -116,5 +117,19 @@ describe('seedData (D1)', () => {
       assert.ok(age >= 0 && age <= 30 * 24 * 3600 * 1000);
     }
     assert.ok(people.every((p) => p.externalId.startsWith('seed:')));
+  });
+});
+
+describe('MemoryLedger snapshot (Pages demo)', () => {
+  it('restores exactly what it saved, through JSON', async () => {
+    const a = new MemoryLedger();
+    const { members, favours } = seedData(new Date('2026-12-01T12:00:00Z'));
+    await a.replaceAll(members, favours);
+    await a.setFlag('debtors_view', true);
+    const b = new MemoryLedger();
+    b.restore(JSON.parse(JSON.stringify(a.snapshot())));
+    assert.deepEqual(await b.listMembers(), await a.listMembers());
+    assert.deepEqual(await b.listFavours({}), await a.listFavours({}));
+    assert.deepEqual(await b.flags(), await a.flags());
   });
 });
