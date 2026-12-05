@@ -12,6 +12,11 @@ async function api(path, options = {}) {
   });
   if (res.status === 204) return null;
   const body = await res.json().catch(() => ({}));
+  if (res.status === 401 && body.signIn) {
+    // The app runs its own sign-in (GitHub): go there instead of showing an error.
+    location.assign(body.signIn);
+    throw new Error('Signing you in…');
+  }
   if (!res.ok) throw new Error(body.error || `Request failed (${res.status})`);
   return body;
 }
@@ -230,6 +235,11 @@ async function load() {
   state.demoMode = me.demoMode;
   $('me-name').textContent = me.member.displayName;
   $('me').hidden = false;
+  $('sign-out').hidden = !me.signOutUrl;
+  $('sign-out').onclick = async () => {
+    await fetch(me.signOutUrl, { method: 'POST', credentials: 'same-origin' });
+    location.assign('/signed-out.html');
+  };
   await refresh();
   await renderPresenter();
 }

@@ -2,7 +2,9 @@
 // ports and the domain core, so it is the same on every host.
 //
 //   GET  /health                       -> ok (no sign-in; for the probes)
-//   GET  /api/me                       -> { member, presenter, demoMode }
+//   GET  /auth/login, /auth/callback   -> sign-in, when the identity adapter runs its own (GitHub)
+//   POST /auth/logout                  -> 204
+//   GET  /api/me                       -> { member, presenter, demoMode, signOutUrl? }
 //   GET  /api/members                  -> Member[]
 //   GET  /api/favours[?member=<id>]    -> Favour[] newest first (F5)
 //   POST /api/favours                  -> Favour  { helperId, description, points? } (F1, F2, F8)
@@ -57,9 +59,11 @@ const MAX_BODY = 8 * 1024;
 
 class HttpError extends Error {
   readonly status: number;
-  constructor(status: number, message: string) {
+  readonly signIn?: string;
+  constructor(status: number, message: string, signIn?: string) {
     super(message);
     this.status = status;
+    this.signIn = signIn;
   }
 }
 
@@ -95,7 +99,7 @@ export function createApp(identityPort: IdentityPort, ledger: LedgerPort, option
 
   async function signedIn(req: IncomingMessage): Promise<{ identity: Identity; member: Member }> {
     const identity = await identityPort.currentUser(req);
-    if (!identity) throw new HttpError(401, 'Not signed in.');
+    if (!identity) throw new HttpError(401, 'Not signed in.', identityPort.signInUrl);
     // F7: members are created on first sign-in from the host identity.
     const member = await ledger.upsertMember(identity.externalId, identity.displayName);
     return { identity, member };
@@ -126,6 +130,7 @@ export function createApp(identityPort: IdentityPort, ledger: LedgerPort, option
     const method = req.method ?? 'GET';
 
     if (path === '/health') return send(res, 200, { ok: true });
+    if (path.startsWith('/auth/') && identityPort.handle && (await identityPort.handle(req, res, path))) return;
     if (!path.startsWith('/api/')) {
       if (method !== 'GET' && method !== 'HEAD') throw new HttpError(405, 'Method not allowed.');
       return staticFile(res, path);
@@ -140,7 +145,8 @@ export function createApp(identityPort: IdentityPort, ledger: LedgerPort, option
     const { identity, member } = await signedIn(req);
 
     if (method === 'GET' && path === '/api/me') {
-      return send(res, 200, { member, presenter: isPresenter(identity), demoMode: options.demoMode });
+      const body = { member, presenter: isPresenter(identity), demoMode: options.demoMode, signOutUrl: identityPort.signOutUrl };
+      return send(res, 200, body);
     }
     if (method === 'GET' && path === '/api/members') {
       return send(res, 200, await ledger.listMembers());
@@ -201,6 +207,10 @@ export function createApp(identityPort: IdentityPort, ledger: LedgerPort, option
     try {
       await route(req, res);
     } catch (error) {
+      if (error instanceof HttpError && error.signIn) {
+        send(res, error.status, { error: error.message, signIn: error.signIn });
+        return;
+      }
       if (error instanceof HttpError || error instanceof RuleError) {
         send(res, error.status, { error: error.message });
         return;

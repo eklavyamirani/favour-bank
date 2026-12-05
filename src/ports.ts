@@ -2,12 +2,18 @@
 // the domain core use only these; each host supplies one adapter per port.
 // Platform: identity from the sign-in headers, ledger in Postgres. Fabric
 // Apps (later): Fabric SSO claims and its GraphQL API.
-import type { IncomingMessage } from 'node:http';
+import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { Favour, FavourQuery, Identity, Member, NewFavour } from './core/types.ts';
 
 export interface IdentityPort {
   /** Who sent this request, or null when the host passed no identity. */
   currentUser(req: IncomingMessage): Promise<Identity | null>;
+  /** Hosts that run their own sign-in (GitHub) serve its routes here; true = handled. */
+  handle?(req: IncomingMessage, res: ServerResponse, path: string): Promise<boolean>;
+  /** Where the page sends someone who isn't signed in; unset when the host signs them in itself. */
+  readonly signInUrl?: string;
+  /** POST here to sign out; unset when the host owns the session. */
+  readonly signOutUrl?: string;
 }
 
 export interface LedgerPort {
