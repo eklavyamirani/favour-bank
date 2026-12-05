@@ -1,7 +1,10 @@
-// In-memory ledger for local development and tests: lost on restart.
-import { randomUUID } from 'node:crypto';
+// In-memory ledger for local development, tests and the in-browser demo
+// (demo/browser.ts, which saves a snapshot to localStorage). Node-free: it
+// uses the Web Crypto UUIDs that Node and browsers both have.
 import type { Favour, FavourQuery, Member, NewFavour } from '../core/types.ts';
 import type { LedgerPort, SeedFavour, SeedMember } from '../ports.ts';
+
+export type LedgerSnapshot = { members: Member[]; favours: Favour[]; flags: [string, boolean][] };
 
 export class MemoryLedger implements LedgerPort {
   private members: Member[] = [];
@@ -14,7 +17,7 @@ export class MemoryLedger implements LedgerPort {
       found.displayName = displayName;
       return { ...found };
     }
-    const member = { id: randomUUID(), externalId, displayName, createdAt: new Date().toISOString() };
+    const member = { id: crypto.randomUUID(), externalId, displayName, createdAt: new Date().toISOString() };
     this.members.push(member);
     return { ...member };
   }
@@ -25,7 +28,7 @@ export class MemoryLedger implements LedgerPort {
 
   async logFavour(f: NewFavour): Promise<Favour> {
     const favour: Favour = {
-      id: randomUUID(),
+      id: crypto.randomUUID(),
       helperId: f.helperId,
       beneficiaryId: f.beneficiaryId,
       description: f.description,
@@ -80,10 +83,10 @@ export class MemoryLedger implements LedgerPort {
 
   async replaceAll(members: ReadonlyArray<SeedMember>, favours: ReadonlyArray<SeedFavour>): Promise<void> {
     const now = new Date().toISOString();
-    this.members = members.map((m) => ({ id: randomUUID(), externalId: m.externalId, displayName: m.displayName, createdAt: now }));
+    this.members = members.map((m) => ({ id: crypto.randomUUID(), externalId: m.externalId, displayName: m.displayName, createdAt: now }));
     const idOf = new Map(this.members.map((m) => [m.externalId, m.id]));
     this.favours = favours.map((f) => ({
-      id: randomUUID(),
+      id: crypto.randomUUID(),
       helperId: idOf.get(f.helper)!,
       beneficiaryId: idOf.get(f.beneficiary)!,
       description: f.description,
@@ -96,5 +99,16 @@ export class MemoryLedger implements LedgerPort {
 
   async describe(): Promise<string> {
     return 'memory (lost on restart)';
+  }
+
+  /** The whole ledger as plain JSON, for the demo to save. */
+  snapshot(): LedgerSnapshot {
+    return { members: this.members.map((m) => ({ ...m })), favours: this.favours.map((f) => ({ ...f })), flags: [...this.flagState] };
+  }
+
+  restore(snapshot: LedgerSnapshot): void {
+    this.members = snapshot.members.map((m) => ({ ...m }));
+    this.favours = snapshot.favours.map((f) => ({ ...f }));
+    this.flagState = new Map(snapshot.flags);
   }
 }
